@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `order-service-debezium`: orders API (create, get, cancel) writing orders and Debezium-style `outbox` rows in
+  one transaction (#75, @om29dev)
 - Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again
   under their original id and headers, so consumers skip what they have consumed; replays are logged as
   `event.replayed` and counted in `event_replays_total` (#76, #77, #78, #79, #80, @dmitriy-iliyov)

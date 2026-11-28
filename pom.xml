@@ -37,6 +37,7 @@
     <modules>
         <module>inbox-events-contract</module>
         <module>order-service</module>
+        <module>order-service-debezium</module>
         <module>loyalty-service</module>
         <module>notification-service</module>
     </modules>
