@@ -38,6 +38,7 @@
         <module>inbox-events-contract</module>
         <module>order-service</module>
         <module>loyalty-service</module>
+        <module>loyalty-service-vt</module>
         <module>notification-service</module>
     </modules>
 
