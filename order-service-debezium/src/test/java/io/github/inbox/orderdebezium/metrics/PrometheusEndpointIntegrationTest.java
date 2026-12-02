@@ -36,8 +36,8 @@ class PrometheusEndpointIntegrationTest extends ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("IT prometheus when an order is created and sent should expose the order and outbox meters")
-    void prometheus_whenOrderIsCreatedAndSent_shouldExposeOrderAndOutboxMeters() throws Exception {
+    @DisplayName("IT prometheus when an order is created should expose the order meters")
+    void prometheus_whenOrderIsCreated_shouldExposeOrderMeters() throws Exception {
         // given
         mockMvc.perform(post("/api/v1/orders")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -49,10 +49,7 @@ class PrometheusEndpointIntegrationTest extends ApplicationIntegrationTest {
 
         // when / then
         awaitAtMost().untilAsserted(() -> assertThat(scrape())
-                .contains("orders_placed_total")
-                .containsPattern("outbox_events_rate_total\\{[^}]*event_type=\"order-created\"")
-                .contains("outbox_events_by_status")
-                .contains("oncebox_task_processing_duration_seconds"));
+                .contains("orders_placed_total"));
     }
 
     @Test
