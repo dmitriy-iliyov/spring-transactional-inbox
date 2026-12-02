@@ -91,8 +91,8 @@ class OrderCancelMultiThreadTest extends ApplicationIntegrationTest {
         assertThat(repository.findById(orderId)).hasValueSatisfying(
                 order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED));
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM published_events
-                WHERE event_type = ? AND payload::jsonb ->> 'orderId' = ?
+                SELECT count(*) FROM outbox
+                WHERE type = ? AND payload::jsonb ->> 'orderId' = ?
                 """, Long.class, EventTypes.ORDER_CANCELLED, String.valueOf(orderId)))
                 .as("order-cancelled events published").isEqualTo(1);
     }

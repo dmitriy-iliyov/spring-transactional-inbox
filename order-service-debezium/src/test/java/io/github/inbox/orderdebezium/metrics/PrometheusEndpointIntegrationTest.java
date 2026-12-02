@@ -68,7 +68,7 @@ class PrometheusEndpointIntegrationTest extends ApplicationIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         UUID eventId = jdbc.queryForObject(
-                "SELECT id FROM published_events WHERE event_type = 'order-created'"
+                "SELECT id FROM outbox WHERE type = 'order-created'"
                         + " AND payload::jsonb ->> 'orderId' = ?",
                 UUID.class, JsonPath.read(order, "$.id").toString());
 
