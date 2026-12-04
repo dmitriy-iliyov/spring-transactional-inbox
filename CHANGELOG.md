@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and readiness groups (@dmitriy-iliyov)
 - Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped /
   failed events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
+- Structured success logging in `notification-service`: each successfully sent order confirmation emits
+  `notification.mail.sent` with `orderId` and `customerId`, without logging the customer's e-mail address
+  (#68, @Ishantsingh2812)
 
 ### Changed
 
