@@ -77,6 +77,11 @@
                 <version>${oncebox.version}</version>
             </dependency>
             <dependency>
+                <groupId>io.github.dmitriy-iliyov</groupId>
+                <artifactId>oncebox-dlq-api</artifactId>
+                <version>${oncebox.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>com.icegreen</groupId>
                 <artifactId>greenmail-junit5</artifactId>
                 <version>${greenmail.version}</version>

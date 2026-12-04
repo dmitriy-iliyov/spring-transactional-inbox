@@ -61,4 +61,15 @@ class OpenApiDocumentIntegrationTest extends ApplicationIntegrationTest {
                 .andExpect(jsonPath("$.info.license.url")
                         .value("https://www.apache.org/licenses/LICENSE-2.0"));
     }
+
+    @Test
+    @DisplayName("IT api-docs when requested should list the outbox DLQ API endpoints")
+    void apiDocs_whenRequested_shouldListOutboxDlqEndpoints() throws Exception {
+        // when / then
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/count'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/batch'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/{id}'].patch").exists());
+    }
 }
