@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: loyalty-service-vt
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:loyalty_vt}
+    username: ${DB_USER:inbox}
+    password: ${DB_PASSWORD:inbox}
+    hikari:
+      connection-init-sql: SET TIME ZONE 'UTC'
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: loyalty-service-vt
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${SERVER_PORT:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+oncebox:
+  thread-pool-size: 2
+  tables:
+    auto-create: true
+  distributed-lock:
+    resolve-by-polling-properties: true
+  outbox:
+    enabled: false
+  inbox:
+    enabled: true
+    source:
+      type: kafka
+    mappings:
+      order-created: io.github.inbox.contract.OrderCreatedEvent
+      order-cancelled: io.github.inbox.contract.OrderCancelledEvent
+    clean-up:
+      enabled: true
+      # longer than a record can stay readable on orders.events (retention 7d + segment roll 1d), so the inbox still
+      # knows every event a rewound consumer can be handed again
+      ttl: 14d
+      polling:
+        initial-delay: 1m
+    metrics:
+      enabled: true
+
+app:
+  version: '@project.version@'
+  instance-id: ${HOSTNAME:local}
+  environment: ${DEPLOY_ENV:local}
+  logging:
+    json:
+      enabled: ${LOG_JSON_ENABLED:false}
+      path: ${LOG_JSON_PATH:./logs}
