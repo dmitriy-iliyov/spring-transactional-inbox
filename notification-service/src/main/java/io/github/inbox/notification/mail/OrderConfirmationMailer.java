@@ -3,6 +3,7 @@ package io.github.inbox.notification.mail;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.OrderLine;
 import io.micrometer.core.instrument.Timer;
+import net.logstash.logback.marker.Markers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -11,7 +12,13 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.util.Map;
 import java.util.UUID;
+
+import static io.github.inbox.contract.ObservabilityVocabulary.CUSTOMER_ID;
+import static io.github.inbox.contract.ObservabilityVocabulary.EVENT_ACTION;
+import static io.github.inbox.contract.ObservabilityVocabulary.NOTIFICATION_MAIL_SENT;
+import static io.github.inbox.contract.ObservabilityVocabulary.ORDER_ID;
 
 /**
  * Sends the confirmation of a placed order and records that it was sent.
@@ -48,7 +55,7 @@ public class OrderConfirmationMailer {
     public void sendConfirmation(UUID eventId, OrderCreatedEvent order) {
         if (notifications.existsByEventId(eventId)) {
             log.info("Confirmation of order {} was already sent for event {}, not sending it again",
-                    order.orderId(), eventId);
+                 order.orderId(), eventId);
             return;
         }
         SimpleMailMessage message = new SimpleMailMessage();
@@ -66,8 +73,16 @@ public class OrderConfirmationMailer {
         }
         metrics.sendSucceeded(timing);
         metrics.sent();
+
+        log.info(Markers.appendEntries(Map.of(
+                EVENT_ACTION, NOTIFICATION_MAIL_SENT,
+                ORDER_ID, String.valueOf(order.orderId()),
+                CUSTOMER_ID, String.valueOf(order.customerId())
+            )), "Confirmation email sent for order {} to customer {}",
+            order.orderId(), order.customerId());
+
         notifications.save(new NotificationEntity(eventId, order.orderId(), order.customerEmail(), message.getSubject(),
-                clock.instant()));
+            clock.instant()));
     }
 
     static String subject(OrderCreatedEvent order) {
@@ -78,7 +93,7 @@ public class OrderConfirmationMailer {
         StringBuilder text = new StringBuilder("Thank you for your order %d.%n%n".formatted(order.orderId()));
         for (OrderLine line : order.lines()) {
             text.append("%d x %s at %s %s%n".formatted(
-                    line.quantity(), line.productId(), line.unitPrice().toPlainString(), order.currency()));
+                line.quantity(), line.productId(), line.unitPrice().toPlainString(), order.currency()));
         }
         text.append("%nTotal: %s %s%n".formatted(order.totalAmount().toPlainString(), order.currency()));
         return text.toString();
