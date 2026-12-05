@@ -1,5 +1,6 @@
 package io.github.inbox.loyalty.support;
 
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -10,6 +11,8 @@ import org.testcontainers.utility.DockerImageName;
  */
 public final class Containers {
 
+    public static final int REDIS_PORT = 6379;
+
     public static final PostgreSQLContainer<?> POSTGRES =
             new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.6"))
                     .withDatabaseName("loyalty")
@@ -17,6 +20,11 @@ public final class Containers {
                     .withPassword("inbox");
 
     public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.1"));
+
+    @SuppressWarnings("resource")
+    public static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+                    .withExposedPorts(REDIS_PORT);
 
     private Containers() {
     }
@@ -30,6 +38,12 @@ public final class Containers {
     public static void startKafka() {
         if (!KAFKA.isRunning()) {
             KAFKA.start();
+        }
+    }
+
+    public static void startRedis() {
+        if (!REDIS.isRunning()) {
+            REDIS.start();
         }
     }
 }

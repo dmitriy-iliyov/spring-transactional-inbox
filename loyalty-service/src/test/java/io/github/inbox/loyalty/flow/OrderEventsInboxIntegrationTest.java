@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -59,23 +61,27 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
     @MockitoSpyBean
     private PointsService pointsService;
 
+    private static final String CACHE_NAME = "loyalty-service:oncebox:inbox";
     private static final String CONSUMED = "inbox_events_total{application=\"loyalty-service\",type=\"consumed\"}";
-    private static final String DUPLICATES = "inbox_events_total{application=\"loyalty-service\",type=\"rejected_duplicates\"}";
+    private static final String CACHE_HITS = "inbox_cache_action_total{action_type=\"hit\",application=\"loyalty-service\"}";
     private static final String POINTS_ACCRUED = "loyalty_points_accrued_total{application=\"loyalty-service\"}";
 
     private final CustomerPointsRepository balances;
     private final JdbcTemplate jdbc;
+    private final CacheManager cacheManager;
     private final MockMvc mockMvc;
     private final OrderEventSender sender;
     private RecordingKafkaConsumer deadLetters;
 
     OrderEventsInboxIntegrationTest(CustomerPointsRepository balances,
                                     JdbcTemplate jdbc,
+                                    CacheManager cacheManager,
                                     MockMvc mockMvc,
                                     KafkaTemplate<String, String> kafkaTemplate,
                                     ObjectMapper objectMapper) {
         this.balances = balances;
         this.jdbc = jdbc;
+        this.cacheManager = cacheManager;
         this.mockMvc = mockMvc;
         this.sender = new OrderEventSender(kafkaTemplate, objectMapper);
     }
@@ -149,7 +155,7 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         awaitAtMost().untilAsserted(() -> {
             String after = scrape();
             assertThat(delta(before, after, CONSUMED)).as(CONSUMED).isEqualTo(2.0);
-            assertThat(delta(before, after, DUPLICATES)).as(DUPLICATES).isEqualTo(1.0);
+            assertThat(delta(before, after, CACHE_HITS)).as(CACHE_HITS).isEqualTo(1.0);
             assertThat(delta(before, after, POINTS_ACCRUED)).as(POINTS_ACCRUED).isEqualTo(35.0);
         });
     }
@@ -250,6 +256,10 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
         awaitBalance(customerId, 18);
         jdbc.update("DELETE FROM inbox_events WHERE id = ?", eventId);
+        Cache cache = cacheManager.getCache(CACHE_NAME);
+        if (cache != null) {
+            cache.evict(eventId.toString());
+        }
 
         // when
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
