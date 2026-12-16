@@ -326,6 +326,28 @@ re-drive consumers after an incident - a reset consumer group, a lost partition,
 The endpoint is administrative. Keep `/api/v1/admin/**` reachable from the internal network only - do not route it
 through a public ingress or gateway.
 
+### Dead-lettered events
+
+When an outbox event exhausts its retries in `order-service`, oncebox moves it from `outbox_events` to
+`outbox_dlq_events` with status `MOVED`. `order-service` exposes oncebox's DLQ REST API under
+`/api/outbox-dlq/events` to inspect those rows and send them back to the outbox:
+
+```bash
+# count and list events waiting in the DLQ
+curl -s 'http://localhost:8080/api/outbox-dlq/events/count?status=MOVED'
+curl -s 'http://localhost:8080/api/outbox-dlq/events/batch?status=MOVED&batchNumber=0&batchSize=10'
+
+# move one event back to the outbox for another round of retries (keeps its original oncebox_event_id)
+curl -X PATCH http://localhost:8080/api/outbox-dlq/events/{id} \
+  -H 'Content-Type: application/json' \
+  -d '{"status": "TO_RETRY"}'
+```
+
+Because the DLQ API mutates state, it is **disabled by default in the `prod` profile** (every request to
+`/api/outbox-dlq/**` answers `404`). Set `OUTBOX_DLQ_API_ENABLED=true` (`app.outbox-dlq-api.enabled=true`) to
+enable it, and **always place `/api/outbox-dlq/**` behind authentication** (or an internal-only admin network) when
+it is turned on.
+
 ## 📜 Logs
 
 Every service logs readable lines to the console and, when `LOG_JSON_ENABLED=true` (the default in the `prod`
