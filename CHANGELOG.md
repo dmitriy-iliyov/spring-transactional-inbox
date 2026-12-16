@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Redis inbox cache in `loyalty-service` via `oncebox-inbox-cache` (`loyalty-service:oncebox:inbox`, 7-day TTL,
+  fail-open fallback to PostgreSQL when Redis is unreachable, `inbox_cache_action_total` metric on
+  `/actuator/prometheus`) (#100, @aryankumar1717)
 - Service-specific OpenAPI metadata in `order-service` and `loyalty-service`: API titles and descriptions, Maven project version, and Apache 2.0 license (#87, @Arpit-Seth232)
 - Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
   `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
