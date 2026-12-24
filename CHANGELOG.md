@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped /
   failed events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
 - JSON log file integration tests in `loyalty-service` and `notification-service` verify shared service identity fields (#97, @diegorojasfaundez139)
+- Concurrent delivery tests in `loyalty-service` check that a duplicate earns points once and that different
+  orders for one customer all earn points after redelivery (#125, @Reza-Rahmani1378)
 
 ### Changed
 
