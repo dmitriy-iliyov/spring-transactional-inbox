@@ -1,6 +1,6 @@
 name: Feature request
 description: Propose an improvement or a new capability.
-title: "Transactional Inbox Pattern - [Feature]: "
+title: "[Feature]: "
 labels:
   - enhancement
 body:
