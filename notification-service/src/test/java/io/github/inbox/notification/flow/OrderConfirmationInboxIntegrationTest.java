@@ -262,6 +262,53 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
     }
 
     @Test
+    @DisplayName("IT order-created when cancellation arrived first should send no confirmation")
+    void orderCreated_whenCancellationArrivedFirst_shouldSendNoConfirmation() {
+        // given
+        long orderId = IDS.incrementAndGet();
+        String recipient = "customer-%d@example.com".formatted(orderId);
+        String marker = "marker-%d@example.com".formatted(orderId);
+        UUID cancellationId = UUID.randomUUID();
+        UUID creationId = UUID.randomUUID();
+        sender.send(cancellationId, EventTypes.ORDER_CANCELLED, recipient,
+                new OrderCancelledEvent(orderId, 42L, null, NOW));
+
+        // when
+        sender.send(creationId, EventTypes.ORDER_CREATED, recipient, created(orderId, recipient));
+        sender.send(UUID.randomUUID(), EventTypes.ORDER_CREATED, recipient, created(IDS.incrementAndGet(), marker));
+
+        // then - the marker on the same partition proves the listener has handled both events
+        awaitAtMost().until(() -> MailServer.receivedBy(marker).size() == 1);
+        assertThat(isInInbox(cancellationId)).isTrue();
+        assertThat(isInInbox(creationId)).isTrue();
+        assertThat(MailServer.receivedBy(recipient)).isEmpty();
+        assertThat(notificationsOf(creationId)).isZero();
+    }
+
+    @Test
+    @DisplayName("IT order-cancelled when creation arrived first should keep exactly one confirmation")
+    void orderCancelled_whenCreationArrivedFirst_shouldKeepOneConfirmation() {
+        // given
+        long orderId = IDS.incrementAndGet();
+        String recipient = "customer-%d@example.com".formatted(orderId);
+        String marker = "marker-%d@example.com".formatted(orderId);
+        UUID creationId = UUID.randomUUID();
+        UUID cancellationId = UUID.randomUUID();
+        sender.send(creationId, EventTypes.ORDER_CREATED, recipient, created(orderId, recipient));
+
+        // when
+        sender.send(cancellationId, EventTypes.ORDER_CANCELLED, recipient,
+                new OrderCancelledEvent(orderId, 42L, null, NOW));
+        sender.send(UUID.randomUUID(), EventTypes.ORDER_CREATED, recipient, created(IDS.incrementAndGet(), marker));
+
+        // then
+        awaitAtMost().until(() -> MailServer.receivedBy(marker).size() == 1);
+        assertThat(isInInbox(cancellationId)).isTrue();
+        assertThat(MailServer.receivedBy(recipient)).hasSize(1);
+        assertThat(notificationsOf(creationId)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("IT order-created when replayed after the inbox forgot its id should not mail the confirmation again")
     void orderCreated_whenReplayedAfterInboxForgotIt_shouldNotMailAgain() {
         // given

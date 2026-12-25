@@ -46,8 +46,8 @@ class OrderEventsListenerUnitTest {
     }
 
     @Test
-    @DisplayName("UT onOrderEvent() when a mixed batch arrives should send confirmations for created and skip cancelled")
-    void onOrderEvent_whenMixedBatchArrives_shouldSendConfirmationsForCreatedAndSkipCancelled() {
+    @DisplayName("UT onOrderEvent() when a mixed batch arrives should send confirmations and record cancellations")
+    void onOrderEvent_whenMixedBatchArrives_shouldSendConfirmationsAndRecordCancellations() {
         // given
         OrderCreatedEvent created1 = new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
                 List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
@@ -66,6 +66,7 @@ class OrderEventsListenerUnitTest {
 
         // then
         verify(mailer).sendConfirmation(EVENT_ID_1, created1);
+        verify(mailer).recordCancellation(cancelled);
         verify(mailer).sendConfirmation(EVENT_ID_3, created2);
         verifyNoMoreInteractions(mailer);
         assertThat(inbox.consumedIds()).containsExactly(EVENT_ID_1, EVENT_ID_2, EVENT_ID_3);

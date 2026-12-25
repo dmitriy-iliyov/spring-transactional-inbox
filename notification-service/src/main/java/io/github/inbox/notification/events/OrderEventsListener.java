@@ -7,8 +7,6 @@ import io.github.inbox.contract.OrderCancelledEvent;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.Topics;
 import io.github.inbox.notification.mail.OrderConfirmationMailer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.listener.BatchListenerFailedException;
 import org.springframework.messaging.Message;
@@ -18,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Sends an order confirmation for every placed order, at most once per event.
+ * Records cancellations and sends confirmations for orders that have not already been cancelled.
  * <p>
  * An e-mail cannot be taken back, so the inbox records the event before the e-mail is sent: a repeated event is
  * skipped, and so is a redelivery of one whose sending failed - that confirmation is not sent, rather than possibly
@@ -26,8 +24,6 @@ import java.util.UUID;
  */
 @Component
 public class OrderEventsListener {
-
-    private static final Logger log = LoggerFactory.getLogger(OrderEventsListener.class);
 
     private final IdempotentConsumer inbox;
     private final OrderConfirmationMailer mailer;
@@ -82,7 +78,7 @@ public class OrderEventsListener {
     private void handle(Message<?> message) {
         switch (message.getPayload()) {
             case OrderCreatedEvent created -> mailer.sendConfirmation(eventId(message), created);
-            case OrderCancelledEvent cancelled -> log.debug("Order {} cancelled, no e-mail to send", cancelled.orderId());
+            case OrderCancelledEvent cancelled -> mailer.recordCancellation(cancelled);
             default -> throw new UnsupportedEventException(message.getPayload());
         }
     }

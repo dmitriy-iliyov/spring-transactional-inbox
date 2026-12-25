@@ -1,5 +1,6 @@
 package io.github.inbox.notification.mail;
 
+import io.github.inbox.contract.OrderCancelledEvent;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.OrderLine;
 import io.micrometer.core.instrument.Timer;
@@ -29,26 +30,37 @@ public class OrderConfirmationMailer {
 
     private final JavaMailSender mailSender;
     private final NotificationRepository notifications;
+    private final CancelledOrderRepository cancelledOrders;
     private final MailProperties properties;
     private final NotificationMetrics metrics;
     private final Clock clock;
 
     public OrderConfirmationMailer(JavaMailSender mailSender,
                                    NotificationRepository notifications,
+                                   CancelledOrderRepository cancelledOrders,
                                    MailProperties properties,
                                    NotificationMetrics metrics,
                                    Clock clock) {
         this.mailSender = mailSender;
         this.notifications = notifications;
+        this.cancelledOrders = cancelledOrders;
         this.properties = properties;
         this.metrics = metrics;
         this.clock = clock;
+    }
+
+    public void recordCancellation(OrderCancelledEvent order) {
+        cancelledOrders.insertIfAbsent(order.orderId(), order.cancelledAt());
     }
 
     public void sendConfirmation(UUID eventId, OrderCreatedEvent order) {
         if (notifications.existsByEventId(eventId)) {
             log.info("Confirmation of order {} was already sent for event {}, not sending it again",
                     order.orderId(), eventId);
+            return;
+        }
+        if (cancelledOrders.existsById(order.orderId())) {
+            log.info("Order {} was cancelled before its confirmation, skipping e-mail", order.orderId());
             return;
         }
         SimpleMailMessage message = new SimpleMailMessage();

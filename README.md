@@ -171,8 +171,9 @@ that needs fixing, so it is caught before the service consumes any order events.
 row in your own database can, so it goes through `@TransactionalConsumer` and gets effectively-once. An e-mail, an
 SMS or a call to another system cannot, so it goes through `@NonTransactionalConsumer` and is done at most once.
 
-No ordering is guaranteed on any hop. Events of one order can arrive in either order, and the consumers are written so
-that the outcome does not depend on it.
+Events for the same order can arrive in either order. The notification service records each cancellation in
+`cancelled_orders` by order id. If it processes the cancellation first, it skips the confirmation when the creation
+event arrives. If the confirmation was already sent, the cancellation leaves that single e-mail in place.
 
 ## 🧹 Keeping the inbox small
 

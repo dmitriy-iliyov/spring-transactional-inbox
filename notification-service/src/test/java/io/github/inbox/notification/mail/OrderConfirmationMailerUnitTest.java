@@ -1,5 +1,6 @@
 package io.github.inbox.notification.mail;
 
+import io.github.inbox.contract.OrderCancelledEvent;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.OrderLine;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -42,14 +43,50 @@ class OrderConfirmationMailerUnitTest {
     @Mock
     private NotificationRepository notifications;
 
+    @Mock
+    private CancelledOrderRepository cancelledOrders;
+
     private SimpleMeterRegistry meters;
     private OrderConfirmationMailer tested;
 
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
-        tested = new OrderConfirmationMailer(mailSender, notifications, new MailProperties("orders@example.com"),
-                new NotificationMetrics(meters), Clock.fixed(NOW, ZoneOffset.UTC));
+        tested = new OrderConfirmationMailer(mailSender, notifications, cancelledOrders,
+                new MailProperties("orders@example.com"), new NotificationMetrics(meters),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    @DisplayName("UT recordCancellation() should store the order id and the time from the event")
+    void recordCancellation_whenOrderIsCancelled_shouldUseEventTime() {
+        // given
+        Instant cancelledAt = NOW.minusSeconds(60);
+
+        // when
+        tested.recordCancellation(new OrderCancelledEvent(7L, 42L, null, cancelledAt));
+
+        // then
+        verify(cancelledOrders).insertIfAbsent(7L, cancelledAt);
+        verifyNoInteractions(mailSender, notifications);
+    }
+
+    @Test
+    @DisplayName("UT sendConfirmation() when cancellation arrived first should skip the send and its metrics")
+    void sendConfirmation_whenCancellationArrivedFirst_shouldSkipSend() {
+        // given
+        when(cancelledOrders.existsById(7L)).thenReturn(true);
+
+        // when
+        tested.sendConfirmation(EVENT_ID, order());
+
+        // then
+        verifyNoInteractions(mailSender);
+        verify(notifications, never()).save(any());
+        assertThat(count(NotificationMetrics.NOTIFICATIONS_SENT)).isZero();
+        assertThat(count(NotificationMetrics.NOTIFICATIONS_FAILED)).isZero();
+        assertThat(timings("sent")).isZero();
+        assertThat(timings("failed")).isZero();
     }
 
     @Test

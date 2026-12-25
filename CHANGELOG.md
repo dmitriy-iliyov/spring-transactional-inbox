@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `notification-service` skips the confirmation when it processes a cancellation before the order creation (#126, @Reza-Rahmani1378)
 - notification-service coverage report to `.github/workflows/ci.yml` (#88, @Pujagithub2006)
 - Service-specific OpenAPI metadata in `order-service` and `loyalty-service`: API titles and descriptions, Maven project version, and Apache 2.0 license (#87, @Arpit-Seth232)
 - Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
