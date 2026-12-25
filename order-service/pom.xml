@@ -67,7 +67,15 @@
         </dependency>
         <dependency>
             <groupId>io.github.dmitriy-iliyov</groupId>
+            <artifactId>oncebox-rabbit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.dmitriy-iliyov</groupId>
             <artifactId>oncebox-metrics</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.kafka</groupId>
@@ -106,6 +114,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>rabbitmq</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

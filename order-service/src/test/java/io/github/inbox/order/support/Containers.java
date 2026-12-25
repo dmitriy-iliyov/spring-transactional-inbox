@@ -1,6 +1,7 @@
 package io.github.inbox.order.support;
 
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -18,6 +19,9 @@ public final class Containers {
 
     public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.2"));
 
+    public static final RabbitMQContainer RABBITMQ =
+            new RabbitMQContainer(DockerImageName.parse("rabbitmq:4.1.5-management-alpine"));
+
     private Containers() {
     }
 
@@ -30,6 +34,12 @@ public final class Containers {
     public static void startKafka() {
         if (!KAFKA.isRunning()) {
             KAFKA.start();
+        }
+    }
+
+    public static void startRabbitMQ() {
+        if (!RABBITMQ.isRunning()) {
+            RABBITMQ.start();
         }
     }
 }

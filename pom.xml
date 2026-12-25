@@ -74,6 +74,11 @@
             </dependency>
             <dependency>
                 <groupId>io.github.dmitriy-iliyov</groupId>
+                <artifactId>oncebox-rabbit</artifactId>
+                <version>${oncebox.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.dmitriy-iliyov</groupId>
                 <artifactId>oncebox-metrics</artifactId>
                 <version>${oncebox.version}</version>
             </dependency>
