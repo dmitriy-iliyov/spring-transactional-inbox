@@ -19,10 +19,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -37,9 +42,10 @@ import static io.github.inbox.loyalty.support.Await.awaitWithin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
-import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -59,23 +65,33 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
     @MockitoSpyBean
     private PointsService pointsService;
 
+    @MockitoSpyBean
+    private RedisConnectionFactory redisConnections;
+
+    private static final String HITS =
+            "inbox_cache_action_total{action_type=\"hit\",application=\"loyalty-service\"}";
+    private static final String MISSES =
+            "inbox_cache_action_total{action_type=\"miss\",application=\"loyalty-service\"}";
     private static final String CONSUMED = "inbox_events_total{application=\"loyalty-service\",type=\"consumed\"}";
     private static final String DUPLICATES = "inbox_events_total{application=\"loyalty-service\",type=\"rejected_duplicates\"}";
     private static final String POINTS_ACCRUED = "loyalty_points_accrued_total{application=\"loyalty-service\"}";
 
     private final CustomerPointsRepository balances;
     private final JdbcTemplate jdbc;
+    private final StringRedisTemplate redis;
     private final MockMvc mockMvc;
     private final OrderEventSender sender;
     private RecordingKafkaConsumer deadLetters;
 
     OrderEventsInboxIntegrationTest(CustomerPointsRepository balances,
                                     JdbcTemplate jdbc,
+                                    StringRedisTemplate redis,
                                     MockMvc mockMvc,
                                     KafkaTemplate<String, String> kafkaTemplate,
                                     ObjectMapper objectMapper) {
         this.balances = balances;
         this.jdbc = jdbc;
+        this.redis = redis;
         this.mockMvc = mockMvc;
         this.sender = new OrderEventSender(kafkaTemplate, objectMapper);
     }
@@ -88,7 +104,7 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
     @AfterEach
     void tearDown() {
         deadLetters.close();
-        reset(pointsService);
+        reset(pointsService, redisConnections);
     }
 
     @Test
@@ -107,8 +123,8 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("IT order-created when delivered twice under one id should accrue points once")
-    void orderCreated_whenDeliveredTwice_shouldAccrueOnce() {
+    @DisplayName("IT order-created when delivered twice should hit Redis once and accrue points once")
+    void orderCreated_whenDeliveredTwice_shouldHitRedisAndAccrueOnce() throws Exception {
         // given
         long customerId = IDS.incrementAndGet();
         UUID eventId = UUID.randomUUID();
@@ -116,6 +132,8 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         OrderCreatedEvent event = created(IDS.incrementAndGet(), customerId, "30.00");
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
         awaitBalance(customerId, 30);
+        awaitCached(eventId);
+        String before = scrape();
 
         // when
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
@@ -126,12 +144,16 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         // then
         awaitBalance(customerId, 35);
         assertThat(ledgerEntries(customerId)).isEqualTo(2);
+        String after = scrape();
+        assertThat(delta(before, after, HITS)).as(HITS).isEqualTo(1.0);
+        assertThat(delta(before, after, DUPLICATES)).as(DUPLICATES).isZero();
     }
 
     @Test
-    @DisplayName("IT prometheus when an event is redelivered should count one duplicate and accrue its points once")
-    void prometheus_whenEventIsRedelivered_shouldCountDuplicateAndAccrueOnce() throws Exception {
+    @DisplayName("IT order-created when Redis is unavailable should reject duplicates in PostgreSQL")
+    void orderCreated_whenRedisIsUnavailable_shouldDeduplicateInPostgres() throws Exception {
         // given
+        doThrow(new RedisConnectionFailureException("Redis unavailable")).when(redisConnections).getConnection();
         long customerId = IDS.incrementAndGet();
         UUID eventId = UUID.randomUUID();
         String samePartition = String.valueOf(customerId);
@@ -146,6 +168,9 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
                 created(IDS.incrementAndGet(), customerId, "5.00"));
 
         // then
+        awaitBalance(customerId, 35);
+        assertThat(isInInbox(eventId)).isTrue();
+        verify(redisConnections, atLeast(2)).getConnection();
         awaitAtMost().untilAsserted(() -> {
             String after = scrape();
             assertThat(delta(before, after, CONSUMED)).as(CONSUMED).isEqualTo(2.0);
@@ -156,8 +181,9 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
 
     @Test
     @DisplayName("IT order-created when its handling fails once should roll the inbox record back and accrue on retry")
-    void orderCreated_whenHandlingFailsOnce_shouldRollBackAndAccrueOnRetry() {
+    void orderCreated_whenHandlingFailsOnce_shouldRollBackAndAccrueOnRetry() throws Exception {
         // given
+        String before = scrape();
         long customerId = IDS.incrementAndGet();
         UUID eventId = UUID.randomUUID();
         doThrow(new IllegalStateException("database hiccup"))
@@ -169,7 +195,38 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
 
         // then
         awaitBalance(customerId, 12);
+        awaitCached(eventId);
+        // Both deliveries must miss. Caching the failed attempt would skip the retry.
+        assertThat(delta(before, scrape(), MISSES)).as(MISSES).isEqualTo(2.0);
         verify(pointsService, atLeast(2)).accrue(any());
+        assertThat(isInInbox(eventId)).isTrue();
+        assertThat(ledgerEntries(customerId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("IT order-created when commit fails after accrual should leave the id uncached for redelivery")
+    void orderCreated_whenCommitFails_shouldAccrueOnRedelivery() {
+        // given - the handler returns normally, but the first transaction cannot commit
+        long customerId = IDS.incrementAndGet();
+        UUID eventId = UUID.randomUUID();
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    throw new IllegalStateException("commit failed");
+                }
+            });
+            return null;
+        }).doCallRealMethod().when(pointsService).accrue(any());
+
+        // when
+        sender.send(eventId, EventTypes.ORDER_CREATED, created(IDS.incrementAndGet(), customerId, "17.00"));
+
+        // then
+        awaitBalance(customerId, 17);
+        awaitCached(eventId);
+        verify(pointsService, times(2)).accrue(any());
         assertThat(isInInbox(eventId)).isTrue();
         assertThat(ledgerEntries(customerId)).isEqualTo(1);
     }
@@ -249,6 +306,9 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         OrderCreatedEvent event = created(IDS.incrementAndGet(), customerId, "18.00");
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
         awaitBalance(customerId, 18);
+        // Simulate expiry in both stores, after the post-commit cache write.
+        awaitCached(eventId);
+        redis.delete(cacheKey(eventId));
         jdbc.update("DELETE FROM inbox_events WHERE id = ?", eventId);
 
         // when
@@ -262,6 +322,15 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
         assertThat(ledgerEntries(customerId)).isEqualTo(2);
         assertThat(isInInbox(eventId)).as("the replay is recorded again").isTrue();
         assertThat(deadLetters.findByHeader("oncebox_event_id", eventId.toString())).isEmpty();
+    }
+
+    private static String cacheKey(UUID eventId) {
+        return "loyalty-service:oncebox:inbox::" + eventId;
+    }
+
+    private void awaitCached(UUID eventId) {
+        awaitAtMost().untilAsserted(() -> assertThat(redis.getExpire(cacheKey(eventId)))
+                .isPositive().isLessThanOrEqualTo(Duration.ofDays(14).toSeconds()));
     }
 
     private void awaitBalance(long customerId, long expected) {

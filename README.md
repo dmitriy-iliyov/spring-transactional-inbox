@@ -123,6 +123,15 @@ conflict on the balance - both roll back, the error handler redelivers the event
 if it were the first time. This is what *effectively-once* means: the handler may run more than once, but only one
 run ever commits, so the balance changes exactly one time per event.
 
+For single deliveries, Oncebox checks Redis before trying the inbox insert. It caches an event id only after
+the transactional consumer returns successfully. A rollback leaves the id uncached so a retry can run. Keep the
+listener itself outside the transaction. The cache name is `loyalty-service:oncebox:inbox` to isolate services,
+and its entry TTL comes from `oncebox.inbox.clean-up.ttl` (14 days).
+
+Set `REDIS_HOST` and `REDIS_PORT` (defaults: `localhost` and `6379`). If Redis is unavailable, a failed read
+counts as a miss and PostgreSQL checks the id. A failed cache write leaves the committed points intact. Set
+`oncebox.inbox.cache.enabled=false` to bypass the cache.
+
 Concurrency needs no code of its own. Two orders of one customer can be handled at the same moment on different
 partitions; both read the balance, and the second to commit fails its `@Version` check. Its points and its inbox
 record roll back together, Kafka hands the event over again, and the retry reads the balance the first one left. The
@@ -295,7 +304,7 @@ and both skip it:
 ```bash
 curl http://localhost:8081/api/v1/customers/42/points   # same balance as before
 curl http://localhost:8025/api/v1/messages              # still one confirmation
-curl -s localhost:8081/actuator/prometheus | grep 'inbox_events_total{.*type="rejected_duplicates"'   # one higher
+curl -s localhost:8081/actuator/prometheus | grep -E 'inbox_cache_action_total.*hit|inbox_events_total.*rejected_duplicates'
 ```
 
 The `loyalty-service` console shows the decision, under the event's id:
@@ -304,15 +313,16 @@ The `loyalty-service` console shows the decision, under the event's id:
 ... [eventId=0195f0a0-...] : Event already consumed, skipped
 ```
 
-To see the second line of defence, delete the event's row from `inbox_events` in the `loyalty` database and send it once
-more: the inbox no longer knows it, and the points ledger still refuses a second accrual.
+A warm cache counts a hit. Otherwise the database counts a rejected duplicate. To simulate expiry locally, remove
+both the Redis key `loyalty-service:oncebox:inbox::<event-id>` and the event's row from `inbox_events` in the
+`loyalty` database, then replay it. The points ledger still refuses a second accrual.
 
 ### Event replay
 
 `POST /api/v1/admin/event-replays` takes `{"eventIds": [...]}`, 1 to 100 ids (a repeated id is sent once), and
 sends each event to the topic configured for its type, with the stored payload and the `oncebox_event_id`,
 `oncebox_event_type` and `oncebox_event_payload_type` headers it was first sent with. To a consumer the replayed record is the original
-one: an inbox that has seen the id skips it - counted in `inbox_events_total{type="rejected_duplicates"}`, with no
+one: an inbox that has seen the id skips it (a cache hit or a database rejection), with no
 second accrual and no second e-mail - and one that has not processes it. That is what makes a replay the way to
 re-drive consumers after an incident - a reset consumer group, a lost partition, a consumer bug that dropped events.
 
@@ -363,6 +373,7 @@ meter carries the common tag `application=<spring.application.name>` (`order-ser
 | Meter | Service | What it counts |
 |-------|---------|----------------|
 | `inbox_events_total{type}` | `loyalty-service`, `notification-service` | `consumed`, `rejected_duplicates` (a redelivery or a replay the inbox stopped), `failed`, `cleaned` |
+| `inbox_cache_action_total{action_type}` | `loyalty-service` | `hit` skips a known id, `miss` checks PostgreSQL |
 | `outbox_events_rate_total{event_type}` | `order-service` | events sent to Kafka |
 | `outbox_events_by_status`, `outbox_dlq_events` | `order-service` | events waiting in the outbox and in its DLQ (cached for 15 s) |
 | `oncebox_*_tasks_total`, `oncebox_task_processing_duration_seconds` | all | runs of the background tasks: polling, clean-up, stuck recovery |
@@ -372,10 +383,11 @@ meter carries the common tag `application=<spring.application.name>` (`order-ser
 | `notifications_sent_total`, `notifications_failed_total` | `notification-service` | confirmations the mail server accepted or refused |
 | `notifications_send_duration_seconds{outcome}` | `notification-service` | how long one SMTP send takes, as a histogram: `sent` for accepted mails, `failed` for refused ones; only the SMTP call is timed |
 
-Business counters move only on commit, so a rolled back attempt that Kafka redelivers is counted once. The share
-of redeliveries a consumer sees is `rate(inbox_events_total{type="rejected_duplicates"}[5m])` against
-`rate(inbox_events_total{type="consumed"}[5m])`. A confirmation counted in `notifications_failed_total` is not
-retried - its event is already in the inbox - so that counter is the number of customers left without one.
+Business counters move only on commit, so a rolled back attempt that Kafka redelivers is counted once. For
+`loyalty-service`, count both `inbox_cache_action_total{action_type="hit"}` and
+`inbox_events_total{type="rejected_duplicates"}` when tracking duplicates. A cache hit bypasses the database.
+A failed confirmation is already in the inbox, so it is skipped on redelivery. The counter
+`notifications_failed_total` records these failures.
 
 ```bash
 curl -s localhost:8081/actuator/prometheus | grep inbox_events_total
