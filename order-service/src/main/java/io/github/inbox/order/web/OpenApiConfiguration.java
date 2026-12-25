@@ -19,8 +19,8 @@ import org.springframework.boot.info.BuildProperties;
 import java.util.Map;
 
 /**
- * Documents every {@code 4xx} response as a {@link Problem} in {@code application/problem+json}, replacing the
- * success body springdoc infers from the return type of the method.
+ * Replaces inferred success bodies on {@code 4xx} responses with {@link Problem}, preserving explicit
+ * {@code application/problem+json} schemas such as Oncebox's DLQ errors.
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfiguration {
@@ -52,6 +52,9 @@ public class OpenApiConfiguration {
     }
 
     private static void documentAsProblem(ApiResponse response) {
+        if (response.getContent() != null && response.getContent().containsKey(PROBLEM_JSON)) {
+            return;
+        }
         response.setContent(new Content().addMediaType(
                 PROBLEM_JSON,
                 new MediaType().schema(new Schema<>().$ref(PROBLEM_REF))

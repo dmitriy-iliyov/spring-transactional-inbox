@@ -3,6 +3,8 @@ logging:
     root: INFO
 
 app:
+  outbox-dlq-api:
+    enabled: ${OUTBOX_DLQ_API_ENABLED:false}
   logging:
     json:
       enabled: ${LOG_JSON_ENABLED:true}

@@ -39,6 +39,7 @@ committed - never before, never lost.
 - [Keeping the inbox small](#-keeping-the-inbox-small)
 - [Quick start](#-quick-start)
 - [See the inbox at work](#-see-the-inbox-at-work)
+  - [Dead-lettered events](#dead-lettered-events)
 - [Logs](#-logs)
 - [Metrics](#-metrics)
 - [Tests](#-tests)
@@ -325,6 +326,27 @@ re-drive consumers after an incident - a reset consumer group, a lost partition,
 
 The endpoint is administrative. Keep `/api/v1/admin/**` reachable from the internal network only - do not route it
 through a public ingress or gateway.
+
+### Dead-lettered events
+
+When `order-service` exhausts its attempts to publish an event, Oncebox moves it to the outbox dead letter queue
+(DLQ). Count and list those events locally. After fixing the cause, enter an `id` from the list to retry one event.
+
+```bash
+DLQ=http://localhost:8080/api/outbox-dlq/events
+curl -s "$DLQ/count"
+curl -s "$DLQ/batch?batchNumber=0&batchSize=10"
+read -r DLQ_EVENT_ID
+curl -i -X PATCH "$DLQ/$DLQ_EVENT_ID" -H 'Content-Type: application/json' -d '{"status":"TO_RETRY"}'
+```
+
+The PATCH returns `204` once the retry is scheduled. The next transfer returns the event to the outbox for
+publication to Kafka with its original `oncebox_event_id`.
+
+The API can expose order payloads, retry events and delete them. Keep it behind authentication on an internal
+network. In the `prod` profile, `/api/outbox-dlq/**` returns `404` unless you explicitly set
+`app.outbox-dlq-api.enabled=true` (`OUTBOX_DLQ_API_ENABLED=true`). The outbox still collects failed events when
+the HTTP API is disabled.
 
 ## 📜 Logs
 

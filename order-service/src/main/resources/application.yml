@@ -96,6 +96,8 @@ app:
   environment: ${DEPLOY_ENV:local}
   event-replay:
     send-timeout: 10s
+  outbox-dlq-api:
+    enabled: ${OUTBOX_DLQ_API_ENABLED:true}
   logging:
     json:
       enabled: ${LOG_JSON_ENABLED:false}

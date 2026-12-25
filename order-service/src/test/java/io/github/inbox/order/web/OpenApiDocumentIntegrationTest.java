@@ -49,6 +49,22 @@ class OpenApiDocumentIntegrationTest extends ApplicationIntegrationTest {
     }
 
     @Test
+    @DisplayName("IT api-docs when requested should include the outbox DLQ operations and their problem schema")
+    void apiDocs_whenRequested_shouldDocumentOutboxDlqOperations() throws Exception {
+        // when / then
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/count'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/batch'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/batch'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/batch'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/{id}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/outbox-dlq/events/{id}'].patch.responses['404']"
+                        + ".content['application/problem+json'].schema.$ref").value("#/components/schemas/DlqProblem"));
+    }
+
+    @Test
     @DisplayName("IT api-docs when requested should document orders API metadata")
     void apiDocs_whenRequested_shouldDocumentOrdersApiMetadata() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
