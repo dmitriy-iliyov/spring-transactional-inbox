@@ -8,7 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
+- notification-service coverage report to `.github/workflows/ci.yml` (#88, @Pujagithub2006)
+- Service-specific OpenAPI metadata in `order-service` and `loyalty-service`: API titles and descriptions, Maven project version, and Apache 2.0 license (#87, @Arpit-Seth232)
+- Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
+  `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
+- OpenAPI documentation and Swagger UI in `notification-service` (`/v3/api-docs` and `/swagger-ui.html`,
+  disabled in `prod`), documenting `GET /api/v1/notifications` and `400` RFC 9457 `Problem` responses
+  (#56, @aryankumar1717)
 - JSON round-trip tests for order events cover timestamps, decimal scale and nullable cancellation reasons (#65, @hnln9063)
 - Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again
   under their original id and headers, so consumers skip what they have consumed; replays are logged as
@@ -30,11 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Structured success logging in `notification-service`: each successfully sent order confirmation emits
   `notification.mail.sent` with `orderId` and `customerId`, without logging the customer's e-mail address
   (#68, @Ishantsingh2812)
+- JSON log file integration tests in `loyalty-service` and `notification-service` verify shared service identity fields (#97, @diegorojasfaundez139)
+- Concurrent delivery tests in `loyalty-service` check that a duplicate earns points once and that different
+  orders for one customer all earn points after redelivery (#125, @Reza-Rahmani1378)
 
 ### Changed
 
+- Bumped GitHub Actions in CI: checkout to v7, setup-java to v6 and upload-artifact to v7 (#95, @diegorojasfaundez139)
+- Bumped the Maven Wrapper distribution from 3.10.0 to 3.10.1 (#90, @diegorojasfaundez139)
+- Bumped logstash-logback-encoder from 8.0 to 8.1 (#92, @diegorojasfaundez139)
+- Bumped GreenMail from 2.1.13 to 2.1.15 (#89, @diegorojasfaundez139)
+- Bumped Testcontainers from 1.21.3 to 1.21.4 (#91, @Jana1805)
+- Updated local infrastructure images: PostgreSQL to 18.7, Apache Kafka to 4.3.2, and Mailpit to v1.33.1; synchronized PostgreSQL and Kafka versions across all three Testcontainers classes (#94, @diegorojasfaundez139)
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
+- Documented the oncebox version in the README (#104, @StarpawsLabs)
+- Moved order endpoint OpenAPI annotations to a new `OrderApi` interface, implemented by `OrderController` (#96, @atharvaajoshii)
+- Bumped springdoc-openapi from 2.8.15 to 2.8.17 (#93, @atharvaajoshii)
 
 ## [0.1.0] - 2026-11-14
 
