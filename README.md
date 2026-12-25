@@ -405,6 +405,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the test conventions.
 |--------|---------|
 | `inbox-events-contract` | event types, topic names and payload records shared by producer and consumers |
 | `order-service` | orders API, transactional outbox, `published_events` log |
+| `order-service-debezium` | orders API on port 8083, writes to a Debezium outbox in a separate database (`orders_debezium` by default) |
 | `loyalty-service` | points ledger and balances, effectively-once inbox, points API |
 | `notification-service` | order confirmation e-mails, at-most-once inbox, notifications API |
 
