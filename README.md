@@ -97,6 +97,7 @@ its id across every retry.
 | `loyalty-service` | `order-created`, `order-cancelled` | accrues and reverts loyalty points | `@TransactionalConsumer` |
 | `notification-service` | `order-created` | sends an order confirmation e-mail | `@NonTransactionalConsumer` |
 
+
 ## 🔄 How it works
 
 ### Publishing - `order-service`
@@ -349,6 +350,10 @@ service, so one query finds an order, a customer or an event across all of them.
 | `inbox.event.skipped` | `loyalty-service` | the inbox already knew the event id - a redelivery or a replay |
 | `inbox.event.failed` | `loyalty-service` | handling threw; the record goes back to the error handler |
 | `points.accrued`, `points.reverted` | `loyalty-service` | a ledger entry is written |
+| `notification.mail.sent` | `notification-service` | an order confirmation email was successfully sent |
+
+The notification.mail.sent event includes event.action, orderId and customerId.
+Customer email addresses are never included in the structured log.
 
 A redelivered event is easy to find: `event.action:"inbox.event.skipped"` together with its `eventId` shows which
 consumer saw it again and when.

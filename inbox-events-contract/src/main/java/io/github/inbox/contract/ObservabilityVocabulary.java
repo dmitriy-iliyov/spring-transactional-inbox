@@ -31,6 +31,9 @@ public final class ObservabilityVocabulary {
 
     public static final String POINTS_ACCRUED = "points.accrued";
     public static final String POINTS_REVERTED = "points.reverted";
+    public static final String NOTIFICATION_MAIL_SENT = "notification.mail.sent";
+
+
 
     public static final List<String> FIELDS = List.of(
             CORRELATION_ID, CUSTOMER_ID, ORDER_ID, EVENT_ID, EVENT_TYPE, EVENT_ACTION,
@@ -49,6 +52,11 @@ public final class ObservabilityVocabulary {
 
     public static final List<String> LOYALTY_SERVICE_ACTIONS = List.of(POINTS_ACCRUED, POINTS_REVERTED);
 
+    public static final List<String> NOTIFICATION_SERVICE_ACTIONS =
+        List.of(NOTIFICATION_MAIL_SENT);
+
     private ObservabilityVocabulary() {
     }
+
+
 }
